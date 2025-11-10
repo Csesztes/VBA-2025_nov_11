@@ -1,0 +1,190 @@
+Option Explicit
+ 
+Private Sub Speedup(ByVal myval As Boolean)
+
+    Application.DisplayAlerts = myval
+    Application.ScreenUpdating = myval
+    
+End Sub
+ 
+Private Sub replace_vals_in_range(ByVal range_to_be_replaced As Range, ByVal myval As Integer)
+
+    Dim item As Variant
+    For Each item In range_to_be_replaced
+    
+        If item < 0 Then
+            item.Value = 0
+        End If
+        
+    Next item
+
+End Sub
+
+ 
+Function getFilepath() As String
+    
+    Dim user As String
+    user = Environ("USERNAME")
+    
+    getFilepath = "C:\Users\" & user & "\someDummyFolder\"
+
+End Function
+
+
+Function getfiles(ByVal mypath As String) As Collection
+
+    Dim filename As String
+    filename = Dir(mypath & "*.*")
+    
+    Dim fileContainer As Collection
+    Set fileContainer = New Collection
+    
+    Do While filename <> ""
+        fileContainer.Add filename
+        filename = Dir
+    Loop
+    
+    Set getfiles = fileContainer
+
+End Function
+
+Function check_number_of_worksheest(ByVal mywb As Workbook) As Boolean
+    
+    If mywb.Sheets.Count > 1 Then
+        check_number_of_worksheest = True
+    Else
+        check_number_of_worksheest = False
+    End If
+    
+End Function
+
+Sub formatWorksheet(ByVal mywb As Workbook)
+
+    Dim ws As Worksheet
+    Set ws = mywb.Worksheets.Add(Before:=mywb.Worksheets("FC in kg"))
+    ws.Name = "Total"
+
+    With ws
+        .Range("A2").Value = "Link"
+        .Range("B2").Value = "Plant ID"
+        .Range("C2").Value = "Plant Name"
+        .Range("D2").Value = "Rcode"
+        .Range("E2").Value = "Commercial"
+        .Range("F2").Value = "Category"
+
+
+    
+        'get FC and NPI data into arrays
+        Dim arr_fc As Variant, arr_npi As Variant
+        arr_fc = mywb.Sheets("FC in kg").Range("A1").CurrentRegion
+        arr_npi = mywb.Sheets("NPI in kg").Range("A1").CurrentRegion
+        
+        .Range("G2").Value = arr_fc(1, 11)
+        .Range("H2").Value = arr_fc(1, 12)
+        .Range("I2").Value = arr_fc(1, 13)
+        .Range("J2").Value = arr_fc(1, 14)
+        .Range("K2").Value = arr_fc(1, 15)
+        .Range("L2").Value = arr_fc(1, 16)
+    
+        
+        
+        'populate sheet
+        placeDataIntoWorksheet arr_fc, ws, 1, 1, True
+        placeDataIntoWorksheet arr_fc, ws, 2, 9, True
+        placeDataIntoWorksheet arr_fc, ws, 3, 8, True
+        placeDataIntoWorksheet arr_fc, ws, 4, 6, True
+        placeDataIntoWorksheet arr_fc, ws, 5, 4, True
+        
+        placeDataIntoWorksheet arr_npi, ws, 1, 1, False
+        placeDataIntoWorksheet arr_npi, ws, 2, 7, False
+        placeDataIntoWorksheet arr_npi, ws, 3, 6, False
+        placeDataIntoWorksheet arr_npi, ws, 4, 5, False
+        placeDataIntoWorksheet arr_npi, ws, 5, 4, False
+        
+        'populate figures
+        place_figures mywb, ws, "G", mywb.Sheets("FC in kg").Range("K:K"), mywb.Sheets("NPI in kg").Range("H:H")
+        place_figures mywb, ws, "H", mywb.Sheets("FC in kg").Range("L:L"), mywb.Sheets("NPI in kg").Range("I:I")
+        place_figures mywb, ws, "I", mywb.Sheets("FC in kg").Range("M:M"), mywb.Sheets("NPI in kg").Range("J:J")
+        place_figures mywb, ws, "J", mywb.Sheets("FC in kg").Range("N:N"), mywb.Sheets("NPI in kg").Range("K:K")
+        place_figures mywb, ws, "K", mywb.Sheets("FC in kg").Range("O:O"), mywb.Sheets("NPI in kg").Range("L:L")
+        place_figures mywb, ws, "L", mywb.Sheets("FC in kg").Range("P:P"), mywb.Sheets("NPI in kg").Range("M:M")
+        
+        'replace negative values with 0
+        Dim range_to_check As Range
+        Set range_to_check = ws.Range("G2", ws.Range("G2").End(xlToRight).End(xlDown))
+        
+        replace_vals_in_range range_to_check, 0
+        
+        
+    End With
+    
+End Sub
+
+Sub place_figures(ByVal myworkbook As Workbook, ByVal myworksheet As Worksheet, ByVal mycol As String, ByVal fc_result_range As Range, ByVal npi_result_range As Range)
+    
+        Dim lastrow As Long, counter As Long
+        lastrow = myworksheet.Range("A2").End(xlDown).Row
+        
+        For counter = 3 To lastrow
+        myworksheet.Range(mycol & counter).Value = _
+            WorksheetFunction.XLookup(myworksheet.Range("A" & counter).Value, myworkbook.Sheets("FC in kg").Range("A:A"), fc_result_range, 0) _
+            + _
+            WorksheetFunction.XLookup(myworksheet.Range("A" & counter).Value, myworkbook.Sheets("NPI in kg").Range("A:A"), npi_result_range, 0)
+        Next counter
+    
+End Sub
+
+Sub placeDataIntoWorksheet(ByVal myarr As Variant, ByVal mysheet As Worksheet, ByVal mycol As Integer, ByVal arr_col As Integer, ByVal firstArrSwitch As Boolean)
+    
+    Dim i As Long, counter As Long
+    If firstArrSwitch = True Then
+        counter = 3
+    Else
+        counter = mysheet.Cells(2, mycol).End(xlDown).Row + 1
+    End If
+    
+    For i = LBound(myarr, 1) + 1 To UBound(myarr, 1) Step 1
+        mysheet.Cells(counter, mycol).Value = myarr(i, arr_col)
+        counter = counter + 1
+    Next i
+    
+End Sub
+
+Sub main()
+
+    Speedup True
+
+    Dim filepath_fc_and_npi As String
+    
+    filepath_fc_and_npi = getFilepath
+    
+    Dim myFiles As Collection
+    Set myFiles = getfiles(filepath_fc_and_npi)
+    
+    Dim CurrentWorkbook As Workbook
+    
+    
+    Dim item As Variant
+    For Each item In myFiles
+        'Debug.Print filepath_fc_and_npi & item
+        Set CurrentWorkbook = Workbooks.Open(filepath_fc_and_npi & item)
+        
+        If check_number_of_worksheest(CurrentWorkbook) = True Then
+            Debug.Print "CHECK"
+            
+            'formatting wb
+            formatWorksheet CurrentWorkbook
+            
+            CurrentWorkbook.Close True
+        Else
+            Debug.Print "Do nothing"
+            CurrentWorkbook.Close False
+        End If
+        
+    Next item
+    
+     Speedup False
+    
+    MsgBox "Finished!", vbInformation
+
+End Sub
